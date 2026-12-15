@@ -111,6 +111,7 @@ Turso está configurado. Faltando as variáveis, as rotas respondem **503** expl
 |---|---|
 | **Painel** | Disponibilidade, MTTR, MTBF, TA médio, evolução das paradas, Pareto dos motivos, ranking de máquinas e chamados em aberto. |
 | **Ocorrências** | Lista com busca e filtros, cadastro de parada, botões **Atender** e **Concluir**, edição e exclusão. |
+| **Relatório de turno** | Resumo do turno por linha, pronto para enviar ou copiar para o grupo do WhatsApp. Fica salvo no aparelho de quem preenche. |
 | **TA por Turno** | Tempo de atendimento comparado entre turnos, meta configurável, evolução diária, desempenho por técnico e piores atendimentos. |
 | **Cadastros** | Máquinas, setores, motivos, técnicos e turnos. |
 
@@ -140,6 +141,9 @@ Só entram no cálculo de horas paradas as ocorrências com **"Houve parada de l
 Nelas o formulário pede o **FCA**: **F**alha (a descrição), **C**ausa e **A**ção (o que foi feito).
 A falha é obrigatória na abertura; causa e ação, para encerrar o chamado. Em bancos Supabase
 criados antes disso, rode [`supabase/patch_fca.sql`](supabase/patch_fca.sql) uma vez.
+
+A coluna de preço das peças é criada pelo `supabase/schema.sql`. Os valores ficam em
+`supabase/patch_precos_pecas.sql`, que não vai para o repositório por ser público.
 
 ---
 

@@ -228,6 +228,9 @@ create table if not exists pecas (
   criado_em  timestamp not null default (now() at time zone 'America/Sao_Paulo')
 );
 
+-- Bancos criados antes do preco ganham a coluna aqui.
+alter table pecas add column if not exists preco numeric(12,2);
+
 create index if not exists idx_pecas_maquina   on pecas(maquina_id);
 create index if not exists idx_pecas_categoria on pecas(categoria);
 
@@ -261,6 +264,9 @@ create table if not exists pecas_mesanino (
   ativo      smallint not null default 1,
   criado_em  timestamp not null default (now() at time zone 'America/Sao_Paulo')
 );
+
+-- Bancos criados antes do preco ganham a coluna aqui.
+alter table pecas_mesanino add column if not exists preco numeric(12,2);
 
 create index if not exists idx_pecas_mesanino_maquina   on pecas_mesanino(maquina_id);
 create index if not exists idx_pecas_mesanino_categoria on pecas_mesanino(categoria);

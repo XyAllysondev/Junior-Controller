@@ -8,3 +8,6 @@ data/
 .vercel/
 .netlify/
 _teste-*
+
+# Precos de compra: o repositorio e publico
+supabase/patch_precos_pecas.sql

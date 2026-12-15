@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ClipboardList, Database, Gauge, Menu, Moon, Sun, Timer, X } from 'lucide-react';
+import { ClipboardList, Database, FileText, Gauge, Menu, Moon, Sun, Timer, X } from 'lucide-react';
 import { cx } from './ui';
 import { useTema } from '../lib/hooks';
 import { NOME_DO_MODO } from '../lib/api';
@@ -13,6 +13,12 @@ const MENU = [
     rotulo: 'Ocorrências',
     descricao: 'Paradas e chamados',
     icone: ClipboardList,
+  },
+  {
+    para: '/relatorio',
+    rotulo: 'Relatório de turno',
+    descricao: 'Resumo para o WhatsApp',
+    icone: FileText,
   },
   { para: '/ta', rotulo: 'TA por Turno', descricao: 'Tempo de atendimento', icone: Timer },
   {

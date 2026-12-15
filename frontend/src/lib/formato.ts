@@ -34,6 +34,12 @@ export function numero(valor: number | null | undefined, casas = 0): string {
   });
 }
 
+/** 1234.5 -> "R$ 1.234,50" */
+export function reais(valor: number | null | undefined): string {
+  if (valor === null || valor === undefined || Number.isNaN(valor)) return '—';
+  return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
 export function porcento(valor: number | null | undefined, casas = 1): string {
   if (valor === null || valor === undefined || Number.isNaN(valor)) return '—';
   return `${numero(valor, casas)}%`;

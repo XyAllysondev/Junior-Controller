@@ -17,7 +17,8 @@ import {
 } from './ui';
 import { ErroApi } from '../lib/api';
 import { useLookups } from '../lib/dados';
-import { armazemPecas, limparPeca, type Peca, type TabelaPecas } from '../lib/pecas';
+import { numero, reais } from '../lib/formato';
+import { armazemPecas, lerPreco, limparPeca, type Peca, type TabelaPecas } from '../lib/pecas';
 
 const POR_PAGINA = 50;
 
@@ -40,6 +41,13 @@ function mensagemErro(e: unknown, padrao: string, tabela: TabelaPecas): string {
     return (
       'Esta tabela de peças ainda não existe no Supabase. Abra o SQL Editor do projeto e rode o ' +
       `arquivo ${SQL_DA_TABELA[tabela]} do repositório.`
+    );
+  }
+  // Tabela existe, mas sem a coluna de preço.
+  if (e.status === 503 && e.message.includes('desatualizado')) {
+    return (
+      'O banco ainda não tem a coluna de preço. Abra o SQL Editor do Supabase e rode o arquivo ' +
+      'supabase/schema.sql do repositório.'
     );
   }
   if (e.status === 409) return 'Já existe outra peça com esse código.';
@@ -77,7 +85,7 @@ export function usePecas(ativo: boolean, tabela: TabelaPecas) {
 
 type EstadoPecas = ReturnType<typeof usePecas>;
 
-const VAZIO = { codigo: '', descricao: '', posicao: '', categoria: '', linha: '', maquina_id: '' };
+const VAZIO = { codigo: '', descricao: '', posicao: '', preco: '', categoria: '', linha: '', maquina_id: '' };
 
 export function CadastroPecas({
   estado,
@@ -165,6 +173,7 @@ export function CadastroPecas({
       codigo: p.codigo,
       descricao: p.descricao,
       posicao: p.posicao ?? '',
+      preco: p.preco == null ? '' : numero(p.preco, 2),
       categoria: p.categoria ?? '',
       linha: p.linha ?? '',
       maquina_id: p.maquina_id ? String(p.maquina_id) : '',
@@ -178,6 +187,11 @@ export function CadastroPecas({
     const dados = limparPeca(valores);
     if (!dados.codigo) return setErroForm('Preencha o campo "Código".');
     if (!dados.descricao) return setErroForm('Preencha o campo "Descrição".');
+    const preco = lerPreco(valores.preco);
+    if (Number.isNaN(preco)) return setErroForm('Preço inválido. Use o formato 1.234,56.');
+    // Sem preço digitado e sem a coluna no banco, não manda o campo: assim
+    // o cadastro continua funcionando antes do patch de preços.
+    if (preco !== null || editando?.preco !== undefined) dados.preco = preco;
     const repetida = lista.find((p) => p.codigo === dados.codigo && p.id !== editando?.id);
     if (repetida) return setErroForm(`O código ${dados.codigo} já é da peça "${repetida.descricao}".`);
 
@@ -324,13 +338,14 @@ export function CadastroPecas({
               peças
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-sm">
+              <table className="w-full min-w-[960px] text-sm">
                 <caption className="sr-only">Lista de peças</caption>
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs font-bold tracking-wide text-slate-500 uppercase dark:border-slate-800 dark:text-slate-400">
                     <th scope="col" className="px-5 py-3">Código</th>
                     <th scope="col" className="px-5 py-3">Descrição</th>
                     <th scope="col" className="px-5 py-3">Posição</th>
+                    <th scope="col" className="px-5 py-3 text-right">Preço</th>
                     <th scope="col" className="px-5 py-3">Categoria</th>
                     <th scope="col" className="px-5 py-3">Linha</th>
                     <th scope="col" className="px-5 py-3">Máquina</th>
@@ -357,6 +372,9 @@ export function CadastroPecas({
                       </td>
                       <td className="px-5 py-3 font-mono text-xs whitespace-nowrap text-slate-600 dark:text-slate-300">
                         {p.posicao || '—'}
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
+                        {reais(p.preco)}
                       </td>
                       <td className="px-5 py-3">
                         {p.categoria ? <Etiqueta tom="marca">{p.categoria}</Etiqueta> : '—'}
@@ -500,6 +518,18 @@ export function CadastroPecas({
                 value={valores.descricao}
                 placeholder="SENSOR HTB18-P4A2BB"
                 onChange={(e) => definir('descricao', e.target.value)}
+              />
+            )}
+          </Campo>
+
+          <Campo rotulo="Preço unitário (R$)">
+            {(id) => (
+              <Entrada
+                id={id}
+                inputMode="decimal"
+                value={valores.preco}
+                placeholder="970,95"
+                onChange={(e) => definir('preco', e.target.value)}
               />
             )}
           </Campo>

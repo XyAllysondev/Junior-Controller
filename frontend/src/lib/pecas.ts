@@ -15,6 +15,8 @@ export type Peca = {
   codigo: string;
   descricao: string;
   posicao: string | null;
+  /** Ausente enquanto o banco não tem a coluna (supabase/schema.sql). */
+  preco?: number | null;
   categoria: string | null;
   linha: string | null;
   maquina_id: number | null;
@@ -158,6 +160,17 @@ export function armazemPecas(tabela: TabelaPecas): Promise<ArmazemPecas> {
     armazens.set(tabela, armazem);
   }
   return armazem;
+}
+
+/**
+ * "1.234,56", "1234,56" ou "1234.56" -> 1234.56. Vazio vira null; texto
+ * que não é preço vira NaN, para o formulário avisar.
+ */
+export function lerPreco(texto: string): number | null {
+  const s = texto.replace(/R\$|\s/g, '');
+  if (!s) return null;
+  const normal = /^\d{1,3}(\.\d{3})+$/.test(s) || s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+  return /^\d+(\.\d+)?$/.test(normal) ? Math.round(Number(normal) * 100) / 100 : NaN;
 }
 
 /** Deixa o texto como a planilha: sem espaços sobrando; vazio vira null. */
