@@ -282,3 +282,101 @@ create policy ler_pecas_mesanino             on pecas_mesanino for select to ano
 create policy admin_inserir_pecas_mesanino   on pecas_mesanino for insert to authenticated with check (true);
 create policy admin_atualizar_pecas_mesanino on pecas_mesanino for update to authenticated using (true) with check (true);
 create policy admin_apagar_pecas_mesanino    on pecas_mesanino for delete to authenticated using (true);
+
+-- =====================================================================
+-- Requisicoes de pecas (igual a supabase/patch_requisicoes.sql)
+-- =====================================================================
+create table if not exists requisicoes (
+  id           bigint generated always as identity primary key,
+  linha        text not null,
+  maquina      text not null,
+  requisitante text not null,
+  itens        jsonb not null check (jsonb_typeof(itens) = 'array'),
+  total        numeric(14,2) not null default 0,
+  criado_em    timestamp not null default (now() at time zone 'America/Sao_Paulo')
+);
+
+alter table requisicoes enable row level security;
+
+grant select, insert on requisicoes to anon, authenticated;
+grant delete on requisicoes to authenticated;
+
+drop policy if exists ler_requisicoes           on requisicoes;
+drop policy if exists todos_inserir_requisicoes on requisicoes;
+drop policy if exists admin_apagar_requisicoes  on requisicoes;
+
+create policy ler_requisicoes           on requisicoes for select to anon, authenticated using (true);
+create policy todos_inserir_requisicoes on requisicoes for insert to anon, authenticated with check (true);
+create policy admin_apagar_requisicoes  on requisicoes for delete to authenticated using (true);
+
+-- =====================================================================
+-- Pecas em reparo (igual a supabase/patch_reparos.sql)
+-- =====================================================================
+create table if not exists reparos (
+  id           bigint generated always as identity primary key,
+  codigo       text,                     -- vazio quando a peca nao esta no cadastro
+  descricao    text not null,
+  quantidade   numeric(10,2) not null default 1 check (quantidade > 0),
+  linha        text not null,
+  maquina      text not null,
+  observacao   text,
+  enviado_por  text not null,
+  enviado_em   date not null,
+  retornado_em date check (retornado_em >= enviado_em),
+  resultado    text check (resultado in ('Aprovado','Reprovado')),  -- vazio = nao testado
+  testado_por  text,
+  criado_em    timestamp not null default (now() at time zone 'America/Sao_Paulo'),
+  -- So testa o que voltou, e todo teste tem responsavel.
+  constraint teste_completo check (
+    (resultado is null and testado_por is null)
+    or (resultado is not null and testado_por is not null and retornado_em is not null)
+  )
+);
+
+alter table reparos enable row level security;
+
+-- Sem login so da para mudar o retorno e o teste, nunca os dados do envio.
+revoke update on reparos from anon, authenticated;
+grant select, insert on reparos to anon, authenticated;
+grant update (retornado_em, resultado, testado_por) on reparos to anon, authenticated;
+grant delete on reparos to authenticated;
+
+drop policy if exists ler_reparos             on reparos;
+drop policy if exists todos_inserir_reparos   on reparos;
+drop policy if exists todos_atualizar_reparos on reparos;
+drop policy if exists admin_apagar_reparos    on reparos;
+
+create policy ler_reparos             on reparos for select to anon, authenticated using (true);
+create policy todos_inserir_reparos   on reparos for insert to anon, authenticated with check (true);
+create policy todos_atualizar_reparos on reparos for update to anon, authenticated using (true) with check (true);
+create policy admin_apagar_reparos    on reparos for delete to authenticated using (true);
+
+-- =====================================================================
+-- IPs das maquinas (CLP e IHM)
+--
+-- Os dados ficam em supabase/importar_ips.sql, fora do repositorio.
+-- =====================================================================
+create table if not exists maquinas_ip (
+  id            bigint generated always as identity primary key,
+  area          text not null,
+  setor         text not null,
+  linha         text not null,
+  clp           text,                    -- IP, 'SERIAL', '-' (nao tem) ou vazio
+  ihm           text,
+  firmware_ihm  text,
+  unique (area, setor, linha)
+);
+
+alter table maquinas_ip enable row level security;
+
+-- Diferente das outras tabelas: os IPs dos CLPs nao aparecem sem login,
+-- porque o site e a chave dele sao publicos.
+revoke all on maquinas_ip from anon, authenticated;
+grant select on maquinas_ip to authenticated;
+grant update (clp, ihm, firmware_ihm) on maquinas_ip to authenticated;
+
+drop policy if exists admin_ler_maquinas_ip       on maquinas_ip;
+drop policy if exists admin_atualizar_maquinas_ip on maquinas_ip;
+
+create policy admin_ler_maquinas_ip       on maquinas_ip for select to authenticated using (true);
+create policy admin_atualizar_maquinas_ip on maquinas_ip for update to authenticated using (true) with check (true);

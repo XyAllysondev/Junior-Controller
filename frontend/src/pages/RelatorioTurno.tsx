@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Copy, Eraser, Plus, Send, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Copy, Eraser, OctagonAlert, Plus, Send, SquarePen, Trash2 } from 'lucide-react';
 
+import { FormularioParada } from '../components/FormularioParada';
 import { TituloPagina } from '../components/Layout';
 import {
   Alerta,
@@ -16,16 +18,29 @@ import {
   Selecao,
   useAviso,
 } from '../components/ui';
-import type { Tecnico, Turno } from '../lib/api';
-import { somenteAtivos, useLookups } from '../lib/dados';
-import { agoraInput } from '../lib/formato';
 import {
+  api,
+  ErroApi,
+  type ListaOcorrencias,
+  type Ocorrencia,
+  type Tecnico,
+  type Turno,
+} from '../lib/api';
+import { useAdmin } from '../lib/admin';
+import { somenteAtivos, useLookups } from '../lib/dados';
+import { agoraInput, paraInput } from '../lib/formato';
+import { useApi } from '../lib/hooks';
+import { enviarWhatsApp } from '../lib/whatsapp';
+import {
+  janela,
   lerRelatorio,
-  LINHAS,
+  linhasDoRelatorio,
+  paradasDaLinha,
   relatorioVazio,
   salvarRelatorio,
+  textoParada,
   textoRelatorio,
-  turnoAtual,
+  turnoDe,
   umEspaco,
   type Relatorio,
 } from '../lib/relatorio';
@@ -55,16 +70,49 @@ export function RelatorioTurno() {
 
 function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[] }) {
   const avisar = useAviso();
+  const { ehAdmin } = useAdmin();
+  // O Painel manda o horário de uma parada em aberto para cair no turno dela.
+  const [params] = useSearchParams();
   const [onde, setOnde] = useState(() => {
-    const { turno, data } = turnoAtual(turnos, agoraInput().slice(11));
+    const em = params.get('em') ?? '';
+    const momento = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(em) ? em : agoraInput();
+    const { turno, data } = turnoDe(turnos, momento);
     return { data, turnoId: turno!.id };
   });
   const [relatorio, setRelatorio] = useState(() => lerRelatorio(onde.data, onde.turnoId));
   const [falhaAoSalvar, setFalhaAoSalvar] = useState(false);
   const [confirmandoLimpeza, setConfirmandoLimpeza] = useState(false);
 
-  const turno = turnos.find((t) => t.id === onde.turnoId);
-  const texto = textoRelatorio(onde.data, turno?.nome ?? '', relatorio);
+  const turno = turnos.find((t) => t.id === onde.turnoId) ?? turnos[0];
+  const { de, ate } = janela(turno, onde.data);
+
+  const [formParada, setFormParada] = useState<{ linha?: string; registro?: Ocorrencia } | null>(null);
+  const [paraExcluir, setParaExcluir] = useState<Ocorrencia | null>(null);
+  const noTurno = (o: Ocorrencia) => {
+    const inicio = paraInput(o.aberto_em);
+    return inicio >= de && inicio < ate;
+  };
+  const consulta = useApi(
+    async () => ({
+      chave: de,
+      itens: (
+        await api.get<ListaOcorrencias>('/ocorrencias', {
+          de: de.slice(0, 10),
+          ate: ate.slice(0, 10),
+          porPagina: 500,
+        })
+      ).itens
+        .filter((o) => o.parou_producao === 1 && noTurno(o))
+        .sort((a, b) => a.aberto_em.localeCompare(b.aberto_em)),
+    }),
+    de,
+  );
+  // Ao trocar de turno, não mostra as paradas do turno anterior enquanto carrega.
+  const paradas = consulta.dados?.chave === de ? consulta.dados.itens : [];
+  const paradasProntas = !consulta.erro && consulta.dados?.chave === de;
+
+  const texto = textoRelatorio(onde.data, turno.nome, relatorio, paradas);
+  const agora = agoraInput();
 
   function abrir(novo: typeof onde) {
     setOnde(novo);
@@ -89,9 +137,27 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
     });
 
   function conferir(): boolean {
-    if (nomes.length > 0) return true;
-    avisar('Informe os técnicos do turno antes de enviar.', 'erro');
-    return false;
+    if (nomes.length === 0) {
+      avisar('Informe os técnicos do turno antes de enviar.', 'erro');
+      return false;
+    }
+    if (!paradasProntas) {
+      avisar('As paradas de linha ainda não carregaram. Tente de novo em instantes.', 'erro');
+      return false;
+    }
+    return true;
+  }
+
+  async function excluirParada() {
+    if (!paraExcluir) return;
+    try {
+      await api.del(`/ocorrencias/${paraExcluir.id}`);
+      avisar('Parada excluída.');
+      setParaExcluir(null);
+      consulta.recarregar();
+    } catch (e) {
+      avisar(e instanceof ErroApi ? e.message : 'Não foi possível excluir.', 'erro');
+    }
   }
 
   async function copiar() {
@@ -105,8 +171,7 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
   }
 
   function enviar() {
-    if (!conferir()) return;
-    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    if (conferir()) enviarWhatsApp(texto);
   }
 
   return (
@@ -115,6 +180,15 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
         {falhaAoSalvar && (
           <Alerta titulo="O rascunho não está sendo salvo">
             O navegador bloqueou o armazenamento. Envie o relatório antes de fechar a página.
+          </Alerta>
+        )}
+
+        {consulta.erro && (
+          <Alerta titulo="Não foi possível carregar as paradas de linha">
+            <p>{consulta.erro}</p>
+            <Botao variante="secundario" tamanho="pequeno" className="mt-3" onClick={consulta.recarregar}>
+              Tentar de novo
+            </Botao>
           </Alerta>
         )}
 
@@ -188,17 +262,27 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
           )}
         </Cartao>
 
-        <Cartao titulo="Chamados por linha" subtitulo="Linha sem nada preenchido sai como “Sem chamado”." semPadding>
+        <Cartao titulo="Chamados por linha" subtitulo="Linha sem nada preenchido sai como “Sem chamado”. Se a linha parou, use Parada: ela entra aqui e no Painel." semPadding>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {LINHAS.map((linha) => {
+            {linhasDoRelatorio(paradas).map((linha) => {
+              const daLinha = paradasDaLinha(paradas, linha);
               const itens = relatorio.chamados[linha] ?? [];
               return (
                 <li key={linha} className="px-5 py-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-bold text-slate-900 dark:text-slate-50">{linha}</h3>
-                    {!itens.some((t) => t.trim()) && <Etiqueta>Sem chamado</Etiqueta>}
+                    {daLinha.length === 0 && !itens.some((t) => t.trim()) && <Etiqueta>Sem chamado</Etiqueta>}
                     <Botao
                       className="ml-auto"
+                      variante="secundario"
+                      tamanho="pequeno"
+                      icone={<OctagonAlert className="size-4" aria-hidden />}
+                      aria-label={`Registrar parada de linha em ${linha}`}
+                      onClick={() => setFormParada({ linha })}
+                    >
+                      Parada
+                    </Botao>
+                    <Botao
                       variante="secundario"
                       tamanho="pequeno"
                       icone={<Plus className="size-4" aria-hidden />}
@@ -208,6 +292,36 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
                       Chamado
                     </Botao>
                   </div>
+                  {daLinha.map((p) => (
+                    <div
+                      key={p.id}
+                      className="mt-3 flex items-start gap-2 rounded-xl bg-rose-50 py-2 pr-2 pl-4 dark:bg-rose-500/10"
+                    >
+                      <p className="min-w-0 flex-1 py-1 text-sm leading-relaxed break-words whitespace-pre-line text-slate-800 dark:text-slate-100">
+                        {textoParada(p)}
+                      </p>
+                      <Botao
+                        variante="fantasma"
+                        tamanho="pequeno"
+                        aria-label={`Editar parada de ${linha}`}
+                        title="Editar"
+                        onClick={() => setFormParada({ registro: p })}
+                      >
+                        <SquarePen className="size-4" aria-hidden />
+                      </Botao>
+                      {ehAdmin && (
+                        <Botao
+                          variante="fantasma"
+                          tamanho="pequeno"
+                          aria-label={`Excluir parada de ${linha}`}
+                          title="Excluir"
+                          onClick={() => setParaExcluir(p)}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </Botao>
+                      )}
+                    </div>
+                  ))}
                   {itens.map((item, i) => (
                     <div key={i} className="mt-3 flex items-start gap-2">
                       <AreaTexto
@@ -254,7 +368,7 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
       <Cartao
         className="xl:sticky xl:top-6 xl:col-span-2"
         titulo="Prévia da mensagem"
-        subtitulo="Salva neste aparelho enquanto você digita."
+        subtitulo="Os chamados ficam salvos neste aparelho enquanto você digita."
       >
         <pre className="max-h-[60vh] overflow-y-auto rounded-xl bg-slate-50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-slate-800 dark:bg-slate-950 dark:text-slate-100">
           {texto}
@@ -280,6 +394,39 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
         </div>
       </Cartao>
 
+      <FormularioParada
+        aberto={formParada !== null}
+        aoFechar={() => setFormParada(null)}
+        linha={formParada?.linha}
+        registro={formParada?.registro}
+        abertura={agora >= de && agora < ate ? agora : de}
+        aoSalvar={(salva) => {
+          if (!noTurno(salva)) avisar('O horário desta parada é de outro turno: ela sai no relatório dele.', 'info');
+          consulta.recarregar();
+        }}
+      />
+
+      <Modal
+        aberto={paraExcluir !== null}
+        aoFechar={() => setParaExcluir(null)}
+        titulo="Excluir parada de linha"
+        largura="max-w-lg"
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={() => setParaExcluir(null)}>
+              Cancelar
+            </Botao>
+            <Botao variante="perigo" onClick={() => void excluirParada()}>
+              Excluir
+            </Botao>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          A parada some do relatório e dos indicadores do Painel, para todos. Excluir mesmo assim?
+        </p>
+      </Modal>
+
       <Modal
         aberto={confirmandoLimpeza}
         aoFechar={() => setConfirmandoLimpeza(false)}
@@ -303,7 +450,8 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
         }
       >
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          Apagar tudo o que foi preenchido para esta data e este turno?
+          Apagar os técnicos e os chamados preenchidos para esta data e este turno? As paradas de linha
+          registradas continuam.
         </p>
       </Modal>
     </div>

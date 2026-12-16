@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ClipboardList, Database, FileText, Gauge, Menu, Moon, Sun, Timer, X } from 'lucide-react';
+import { Database, FileText, Gauge, Menu, Moon, Network, PackageSearch, Sun, Timer, Wrench, X } from 'lucide-react';
 import { cx } from './ui';
 import { useTema } from '../lib/hooks';
 import { NOME_DO_MODO } from '../lib/api';
@@ -9,18 +9,25 @@ import { Administrador } from './Administrador';
 const MENU = [
   { para: '/', rotulo: 'Painel', descricao: 'Indicadores e gráficos', icone: Gauge },
   {
-    para: '/ocorrencias',
-    rotulo: 'Ocorrências',
-    descricao: 'Paradas e chamados',
-    icone: ClipboardList,
+    para: '/requisicao',
+    rotulo: 'Requisição de Peças',
+    descricao: 'Pedido com valor total',
+    icone: PackageSearch,
+  },
+  {
+    para: '/reparos',
+    rotulo: 'Peças em Reparo',
+    descricao: 'Envio, retorno e teste',
+    icone: Wrench,
   },
   {
     para: '/relatorio',
     rotulo: 'Relatório de turno',
-    descricao: 'Resumo para o WhatsApp',
+    descricao: 'Chamados e paradas de linha',
     icone: FileText,
   },
   { para: '/ta', rotulo: 'TA por Turno', descricao: 'Tempo de atendimento', icone: Timer },
+  { para: '/ips', rotulo: 'IPs das Máquinas', descricao: 'CLP e IHM', icone: Network },
   {
     para: '/cadastros',
     rotulo: 'Cadastros',

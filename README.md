@@ -110,9 +110,11 @@ Turso está configurado. Faltando as variáveis, as rotas respondem **503** expl
 | Tela | O que faz |
 |---|---|
 | **Painel** | Disponibilidade, MTTR, MTBF, TA médio, evolução das paradas, Pareto dos motivos, ranking de máquinas e chamados em aberto. |
-| **Ocorrências** | Lista com busca e filtros, cadastro de parada, botões **Atender** e **Concluir**, edição e exclusão. |
-| **Relatório de turno** | Resumo do turno por linha, pronto para enviar ou copiar para o grupo do WhatsApp. Fica salvo no aparelho de quem preenche. |
+| **Requisição de Peças** | Pedido de peças por linha e máquina, com preço do cadastro, total e envio pelo WhatsApp. Crie a tabela com `supabase/patch_requisicoes.sql`. |
+| **Peças em Reparo** | Peças enviadas para reparo, retorno e teste (aprovado ou reprovado, e por quem). Crie a tabela com `supabase/patch_reparos.sql`. |
+| **Relatório de turno** | Resumo do turno por linha, pronto para o WhatsApp. É aqui que se registra a parada de linha (com FCA), que alimenta o Painel. |
 | **TA por Turno** | Tempo de atendimento comparado entre turnos, meta configurável, evolução diária, desempenho por técnico e piores atendimentos. |
+| **IPs das Máquinas** | IP do CLP e da IHM de cada máquina, com troca pela tela. Só aparece para o administrador. Crie e carregue com `supabase/importar_ips.sql`, que fica fora do repositório por ser público. |
 | **Cadastros** | Máquinas, setores, motivos, técnicos e turnos. |
 
 Detalhes de uso: tema claro/escuro com a preferência salva, navegação por teclado com foco
@@ -137,7 +139,7 @@ aberto_em ──── TA ────► atendido_em ──── reparo ──
   `horas_dia` vale 24 por padrão; passe `?horas_dia=16` na API para fábricas de 2 turnos.
 - **MTBF** = `horas operando / número de corretivas`.
 
-Só entram no cálculo de horas paradas as ocorrências com **"Houve parada de linha?"** marcado.
+Só entram no cálculo de horas paradas as ocorrências registradas como **Parada** no Relatório de turno.
 Nelas o formulário pede o **FCA**: **F**alha (a descrição), **C**ausa e **A**ção (o que foi feito).
 A falha é obrigatória na abertura; causa e ação, para encerrar o chamado. Em bancos Supabase
 criados antes disso, rode [`supabase/patch_fca.sql`](supabase/patch_fca.sql) uma vez.
@@ -175,7 +177,7 @@ Junior-Controller/
 ├── frontend/
 │   ├── public/                logo, ícone e favicon
 │   └── src/
-│       ├── pages/             Painel, Ocorrencias, TaTurnos, Cadastros
+│       ├── pages/             Painel, Requisicao, Reparos, RelatorioTurno, TaTurnos, Ips, Cadastros
 │       ├── components/        Layout, ui, Filtros, Indicador, gráficos, formulário
 │       └── lib/               api, formato, hooks, dados, visual
 ├── package.json               workspaces + scripts

@@ -11,3 +11,7 @@ _teste-*
 
 # Precos de compra: o repositorio e publico
 supabase/patch_precos_pecas.sql
+
+# IPs dos CLPs e IHMs: idem
+supabase/importar_ips.sql
+frontend/ips.local.json

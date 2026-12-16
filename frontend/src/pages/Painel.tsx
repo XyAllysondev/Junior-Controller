@@ -80,7 +80,7 @@ export function Painel() {
         titulo="Painel de manutenção"
         descricao="Visão geral das paradas, do tempo de reparo e da disponibilidade das máquinas no período escolhido."
         acoes={
-          <Link to="/ocorrencias">
+          <Link to="/relatorio">
             <Botao icone={<Wrench className="size-4" aria-hidden />}>Registrar parada</Botao>
           </Link>
         }
@@ -269,14 +269,6 @@ export function Painel() {
         <Cartao
           titulo="Chamados em aberto"
           subtitulo="Os mais antigos aparecem primeiro"
-          acao={
-            <Link
-              to="/ocorrencias"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-marca-600 hover:underline dark:text-marca-400"
-            >
-              Ver todos <ArrowRight className="size-4" aria-hidden />
-            </Link>
-          }
           semPadding
         >
           {!dados || dados.abertas.itens.length === 0 ? (
@@ -312,6 +304,14 @@ export function Painel() {
                     <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                       {fmt.dataHoraCurta(o.aberto_em)}
                     </p>
+                    {o.parou_producao === 1 && (
+                      <Link
+                        to={`/relatorio?em=${fmt.paraInput(o.aberto_em)}`}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-marca-600 hover:underline dark:text-marca-400"
+                      >
+                        Abrir <ArrowRight className="size-3.5" aria-hidden />
+                      </Link>
+                    )}
                   </div>
                 </li>
               ))}
