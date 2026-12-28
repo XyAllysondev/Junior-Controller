@@ -7,8 +7,10 @@
  * porque alimentam o Painel; aqui elas só entram no texto.
  * ------------------------------------------------------------------ */
 
-import type { Ocorrencia, Turno } from './api';
+import { ErroApi, MODO_SERVIDOR, MODO_SUPABASE, type Ocorrencia, type Turno } from './api';
+import { agora, normalizar } from './calculos';
 import { paraInput } from './formato';
+import { consultarNuvem, listaLocal } from './guarda';
 
 /** Seções na ordem em que saem no relatório. */
 export const LINHAS = [
@@ -170,4 +172,87 @@ export function salvarRelatorio(data: string, turnoId: number, r: Relatorio): bo
   } catch {
     return false;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Relatórios salvos (no banco, para todos os aparelhos)               */
+/* ------------------------------------------------------------------ */
+
+export type RelatorioSalvo = Relatorio & {
+  id: number;
+  data: string;
+  turno_id: number;
+  turno: string;
+  texto: string;
+  salvo_em: string;
+};
+
+/** Mesmo conteúdo, ignorando espaços e linhas vazias? */
+export function mesmoRelatorio(a: Relatorio, b: Relatorio): boolean {
+  const resumo = (r: Relatorio) =>
+    JSON.stringify([
+      umEspaco(r.tecnicos),
+      Object.keys(r.chamados)
+        .sort()
+        .map((l) => [l, r.chamados[l].map((t) => t.trim()).filter(Boolean)])
+        .filter(([, itens]) => itens.length),
+      r.observacao.trim(),
+    ]);
+  return resumo(a) === resumo(b);
+}
+
+export const temRascunho = (data: string, turnoId: number) => chaveDe(data, turnoId) in lerTodos();
+
+const salvosLocal = listaLocal<RelatorioSalvo>('manutencao-capricche-relatorios-salvos-v1');
+const nuvem = (caminho: string, init?: RequestInit) => consultarNuvem('patch_relatorios.sql', caminho, init);
+const padronizar = (r: RelatorioSalvo): RelatorioSalvo => ({ ...r, salvo_em: normalizar(r.salvo_em) ?? '' });
+
+/** Os mais recentes primeiro (pela data do turno). */
+export async function listarSalvos(limite = 30): Promise<RelatorioSalvo[]> {
+  if (MODO_SERVIDOR) throw new ErroApi('Salvar relatórios funciona no modo Supabase ou navegador.', 501);
+  if (!MODO_SUPABASE) {
+    return salvosLocal
+      .ler()
+      .sort((a, b) => b.data.localeCompare(a.data) || b.turno_id - a.turno_id)
+      .slice(0, limite);
+  }
+  return ((await nuvem(`relatorios?select=*&order=data.desc,turno_id.desc&limit=${limite}`)) as RelatorioSalvo[]).map(
+    padronizar,
+  );
+}
+
+export async function buscarSalvo(data: string, turnoId: number): Promise<RelatorioSalvo | null> {
+  if (MODO_SERVIDOR) return null;
+  if (!MODO_SUPABASE) return salvosLocal.ler().find((r) => r.data === data && r.turno_id === turnoId) ?? null;
+  const linhas = (await nuvem(`relatorios?select=*&data=eq.${data}&turno_id=eq.${turnoId}`)) as RelatorioSalvo[];
+  return linhas[0] ? padronizar(linhas[0]) : null;
+}
+
+/** Grava o relatório da data e do turno; salvar de novo substitui. */
+export async function salvarNoBanco(
+  dados: Omit<RelatorioSalvo, 'id' | 'salvo_em'>,
+): Promise<RelatorioSalvo> {
+  const registro = { ...dados, salvo_em: agora() };
+  if (!MODO_SUPABASE) {
+    const todos = salvosLocal.ler();
+    const antigo = todos.find((r) => r.data === dados.data && r.turno_id === dados.turno_id);
+    const salvo = { ...registro, id: antigo?.id ?? todos.reduce((m, r) => Math.max(m, r.id), 0) + 1 };
+    salvosLocal.gravar([...todos.filter((r) => r !== antigo), salvo]);
+    return salvo;
+  }
+  const linhas = await nuvem('relatorios?on_conflict=data,turno_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+    body: JSON.stringify(registro),
+  });
+  return padronizar(linhas[0]);
+}
+
+export async function excluirSalvo(id: number): Promise<void> {
+  if (!MODO_SUPABASE) return salvosLocal.gravar(salvosLocal.ler().filter((r) => r.id !== id));
+  const linhas = await nuvem(`relatorios?id=eq.${id}`, {
+    method: 'DELETE',
+    headers: { Prefer: 'return=representation' },
+  });
+  if (!linhas?.length) throw new ErroApi('Só o administrador pode excluir. Entre com a senha no menu lateral.', 403);
 }

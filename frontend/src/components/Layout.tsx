@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Database, FileText, Gauge, Menu, Moon, Network, PackageSearch, Sun, Timer, Wrench, X } from 'lucide-react';
+import { Database, FileText, Gauge, KeyRound, Menu, Moon, Network, PackageSearch, Sun, Timer, Wrench, X } from 'lucide-react';
 import { cx } from './ui';
 import { useTema } from '../lib/hooks';
 import { NOME_DO_MODO } from '../lib/api';
@@ -28,6 +28,7 @@ const MENU = [
   },
   { para: '/ta', rotulo: 'TA por Turno', descricao: 'Tempo de atendimento', icone: Timer },
   { para: '/ips', rotulo: 'IPs das Máquinas', descricao: 'CLP e IHM', icone: Network },
+  { para: '/senhas', rotulo: 'Senhas das Máquinas', descricao: 'Login das IHMs', icone: KeyRound },
   {
     para: '/cadastros',
     rotulo: 'Cadastros',

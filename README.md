@@ -112,9 +112,10 @@ Turso está configurado. Faltando as variáveis, as rotas respondem **503** expl
 | **Painel** | Disponibilidade, MTTR, MTBF, TA médio, evolução das paradas, Pareto dos motivos, ranking de máquinas e chamados em aberto. |
 | **Requisição de Peças** | Pedido de peças por linha e máquina, com preço do cadastro, total e envio pelo WhatsApp. Crie a tabela com `supabase/patch_requisicoes.sql`. |
 | **Peças em Reparo** | Peças enviadas para reparo, retorno e teste (aprovado ou reprovado, e por quem). Crie a tabela com `supabase/patch_reparos.sql`. |
-| **Relatório de turno** | Resumo do turno por linha, pronto para o WhatsApp. É aqui que se registra a parada de linha (com FCA), que alimenta o Painel. |
+| **Relatório de turno** | Resumo do turno por linha, pronto para o WhatsApp, com opção de salvar no sistema (crie a tabela com `supabase/patch_relatorios.sql`). É aqui que se registra a parada de linha (com FCA), que alimenta o Painel. |
 | **TA por Turno** | Tempo de atendimento comparado entre turnos, meta configurável, evolução diária, desempenho por técnico e piores atendimentos. |
-| **IPs das Máquinas** | IP do CLP e da IHM de cada máquina, com troca pela tela. Só aparece para o administrador. Crie e carregue com `supabase/importar_ips.sql`, que fica fora do repositório por ser público. |
+| **IPs das Máquinas** | IP do CLP e da IHM de cada máquina: qualquer pessoa consulta, cadastra máquina e troca IP; só o administrador exclui. Crie a tabela com `supabase/patch_ips.sql` e carregue a lista com `supabase/importar_ips.sql`, que fica fora do repositório por ser público. |
+| **Senhas das Máquinas** | Login, senha e nível das IHMs. Só aparece para o administrador. Crie a tabela com `supabase/patch_senhas.sql` e carregue com `supabase/importar_senhas.sql`, que também fica fora do repositório. |
 | **Cadastros** | Máquinas, setores, motivos, técnicos e turnos. |
 
 Detalhes de uso: tema claro/escuro com a preferência salva, navegação por teclado com foco
@@ -177,7 +178,7 @@ Junior-Controller/
 ├── frontend/
 │   ├── public/                logo, ícone e favicon
 │   └── src/
-│       ├── pages/             Painel, Requisicao, Reparos, RelatorioTurno, TaTurnos, Ips, Cadastros
+│       ├── pages/             Painel, Requisicao, Reparos, RelatorioTurno, TaTurnos, Ips, Senhas, Cadastros
 │       ├── components/        Layout, ui, Filtros, Indicador, gráficos, formulário
 │       └── lib/               api, formato, hooks, dados, visual
 ├── package.json               workspaces + scripts

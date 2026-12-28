@@ -352,7 +352,7 @@ create policy todos_atualizar_reparos on reparos for update to anon, authenticat
 create policy admin_apagar_reparos    on reparos for delete to authenticated using (true);
 
 -- =====================================================================
--- IPs das maquinas (CLP e IHM)
+-- IPs das maquinas (igual a supabase/patch_ips.sql)
 --
 -- Os dados ficam em supabase/importar_ips.sql, fora do repositorio.
 -- =====================================================================
@@ -369,14 +369,80 @@ create table if not exists maquinas_ip (
 
 alter table maquinas_ip enable row level security;
 
--- Diferente das outras tabelas: os IPs dos CLPs nao aparecem sem login,
--- porque o site e a chave dele sao publicos.
+-- Qualquer pessoa consulta, cadastra maquina e troca IP; so o
+-- administrador apaga.
 revoke all on maquinas_ip from anon, authenticated;
-grant select on maquinas_ip to authenticated;
-grant update (clp, ihm, firmware_ihm) on maquinas_ip to authenticated;
+grant select on maquinas_ip to anon, authenticated;
+grant insert (area, setor, linha, clp, ihm, firmware_ihm) on maquinas_ip to anon, authenticated;
+grant update (clp, ihm, firmware_ihm) on maquinas_ip to anon, authenticated;
+grant delete on maquinas_ip to authenticated;
 
 drop policy if exists admin_ler_maquinas_ip       on maquinas_ip;
 drop policy if exists admin_atualizar_maquinas_ip on maquinas_ip;
+drop policy if exists ler_maquinas_ip             on maquinas_ip;
+drop policy if exists todos_inserir_maquinas_ip   on maquinas_ip;
+drop policy if exists todos_atualizar_maquinas_ip on maquinas_ip;
+drop policy if exists admin_apagar_maquinas_ip    on maquinas_ip;
 
-create policy admin_ler_maquinas_ip       on maquinas_ip for select to authenticated using (true);
-create policy admin_atualizar_maquinas_ip on maquinas_ip for update to authenticated using (true) with check (true);
+create policy ler_maquinas_ip             on maquinas_ip for select to anon, authenticated using (true);
+create policy todos_inserir_maquinas_ip   on maquinas_ip for insert to anon, authenticated with check (true);
+create policy todos_atualizar_maquinas_ip on maquinas_ip for update to anon, authenticated using (true) with check (true);
+create policy admin_apagar_maquinas_ip    on maquinas_ip for delete to authenticated using (true);
+
+-- =====================================================================
+-- Senhas das maquinas (igual a supabase/patch_senhas.sql)
+--
+-- Os dados ficam em supabase/importar_senhas.sql, fora do repositorio.
+-- =====================================================================
+create table if not exists maquinas_senha (
+  id     bigint generated always as identity primary key,
+  area   text not null,
+  setor  text not null,
+  linha  text not null,
+  login  text,                           -- '-' quando a IHM so pede a senha
+  senha  text,
+  nivel  text,                           -- 1, 2, 3 ou 'Receitas'
+  unique nulls not distinct (area, setor, linha, login, senha)
+);
+
+alter table maquinas_senha enable row level security;
+
+-- So o administrador logado ve e mexe: sem login, nada aparece.
+revoke all on maquinas_senha from anon, authenticated;
+grant select, insert, update, delete on maquinas_senha to authenticated;
+
+drop policy if exists admin_tudo_maquinas_senha on maquinas_senha;
+create policy admin_tudo_maquinas_senha on maquinas_senha for all to authenticated using (true) with check (true);
+
+-- =====================================================================
+-- Relatorios de turno salvos (igual a supabase/patch_relatorios.sql)
+-- =====================================================================
+create table if not exists relatorios (
+  id          bigint generated always as identity primary key,
+  data        date   not null,             -- dia em que o turno comecou
+  turno_id    bigint not null,
+  turno       text   not null,             -- nome do turno quando foi salvo
+  tecnicos    text   not null,
+  chamados    jsonb  not null default '{}'::jsonb check (jsonb_typeof(chamados) = 'object'),
+  observacao  text   not null default '',
+  texto       text   not null,             -- a mensagem pronta, como foi enviada
+  salvo_em    timestamp not null default (now() at time zone 'America/Sao_Paulo'),
+  unique (data, turno_id)
+);
+
+alter table relatorios enable row level security;
+
+-- Qualquer pessoa salva e atualiza o relatorio do turno; so o
+-- administrador apaga.
+grant select, insert, update on relatorios to anon, authenticated;
+grant delete on relatorios to authenticated;
+
+drop policy if exists ler_relatorios             on relatorios;
+drop policy if exists todos_inserir_relatorios   on relatorios;
+drop policy if exists todos_atualizar_relatorios on relatorios;
+drop policy if exists admin_apagar_relatorios    on relatorios;
+
+create policy ler_relatorios             on relatorios for select to anon, authenticated using (true);
+create policy todos_inserir_relatorios   on relatorios for insert to anon, authenticated with check (true);
+create policy todos_atualizar_relatorios on relatorios for update to anon, authenticated using (true) with check (true);
+create policy admin_apagar_relatorios    on relatorios for delete to authenticated using (true);

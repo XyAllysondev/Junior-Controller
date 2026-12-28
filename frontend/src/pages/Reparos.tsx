@@ -247,6 +247,10 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
   const [enviadoEm, setEnviadoEm] = useState(() => diaISO());
   const [busca, setBusca] = useState('');
   const [peca, setPeca] = useState<Peca | null>(null);
+  // Fora do estoque: equipamento ou peça que não está no cadastro, digitado à mão.
+  const [doEstoque, setDoEstoque] = useState(true);
+  const [nomeLivre, setNomeLivre] = useState('');
+  const [codigoLivre, setCodigoLivre] = useState('');
   const [quantidade, setQuantidade] = useState('1');
   const [observacao, setObservacao] = useState('');
   const [tentou, setTentou] = useState(false);
@@ -256,7 +260,8 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
   const maquinas = somenteAtivos(lookups.maquinas).filter((m) => String(m.setor_id) === linhaId);
   const maquina = maquinas.find((m) => String(m.id) === maquinaId);
   const qtd = lerQuantidade(quantidade);
-  const descricao = peca?.descricao ?? umEspaco(busca);
+  const descricao = doEstoque ? (peca?.descricao ?? '') : umEspaco(nomeLivre);
+  const codigo = doEstoque ? (peca?.codigo ?? null) : umEspaco(codigoLivre) || null;
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -268,7 +273,7 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
     setSalvando(true);
     try {
       await enviarParaReparo({
-        codigo: peca?.codigo ?? null,
+        codigo,
         descricao,
         quantidade: qtd,
         linha: nomeLinha(linha.nome),
@@ -281,6 +286,8 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
       // Linha, máquina e responsável ficam, para registrar a próxima peça.
       setBusca('');
       setPeca(null);
+      setNomeLivre('');
+      setCodigoLivre('');
       setQuantidade('1');
       setObservacao('');
       setTentou(false);
@@ -338,36 +345,63 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
             {(id) => <SelecaoTecnico id={id} tecnicos={tecnicos} valor={enviadoPor} aoMudar={setEnviadoPor} />}
           </Campo>
 
-          <Campo
-            rotulo="Peça"
-            obrigatorio
-            erro={falta(descricao.length >= 3, 'Informe a peça.')}
-            dica={
-              peca
-                ? `${peca.descricao} · Local: ${peca.posicao ?? 'sem posição'}`
-                : catalogo.erro
-                  ? 'O cadastro de peças não carregou. Escreva o nome da peça.'
-                  : 'Escolha na lista. Se não estiver cadastrada, escreva o nome.'
-            }
-          >
-            {(id) => (
-              <BuscaPeca
-                id={id}
-                rotulo="Peça"
-                pecas={(catalogo.dados ?? []).filter((p) => p.ativo === 1)}
-                texto={busca}
-                invalido={tentou && descricao.length < 3}
-                aoDigitar={(t) => {
-                  setBusca(t);
-                  setPeca(null);
-                }}
-                aoEscolher={(p) => {
-                  setBusca(p.codigo);
-                  setPeca(p);
-                }}
-              />
-            )}
-          </Campo>
+          <div className="md:col-span-3">
+            <Opcoes
+              rotulo="Origem da peça"
+              opcoes={['Do estoque', 'Fora do estoque']}
+              valor={doEstoque ? 'Do estoque' : 'Fora do estoque'}
+              aoMudar={(v) => setDoEstoque(v === 'Do estoque')}
+            />
+          </div>
+
+          {doEstoque ? (
+            <Campo
+              rotulo="Peça do estoque"
+              obrigatorio
+              erro={falta(Boolean(peca), busca.trim() ? 'Escolha a peça na lista, ou marque Fora do estoque.' : 'Informe a peça.')}
+              dica={
+                peca
+                  ? `${peca.descricao} · Local: ${peca.posicao ?? 'sem posição'}`
+                  : catalogo.erro
+                    ? 'O cadastro de peças não carregou. Use Fora do estoque.'
+                    : 'Busque por código ou descrição e escolha na lista.'
+              }
+            >
+              {(id) => (
+                <BuscaPeca
+                  id={id}
+                  rotulo="Peça do estoque"
+                  pecas={(catalogo.dados ?? []).filter((p) => p.ativo === 1)}
+                  texto={busca}
+                  invalido={tentou && !peca}
+                  aoDigitar={(t) => {
+                    setBusca(t);
+                    setPeca(null);
+                  }}
+                  aoEscolher={(p) => {
+                    setBusca(p.codigo);
+                    setPeca(p);
+                  }}
+                />
+              )}
+            </Campo>
+          ) : (
+            <Campo
+              rotulo="Peça ou equipamento"
+              obrigatorio
+              erro={falta(descricao.length >= 3, 'Escreva o nome da peça ou do equipamento.')}
+              dica="O que está indo para o reparo, do jeito que vocês chamam."
+            >
+              {(id) => (
+                <Entrada
+                  id={id}
+                  value={nomeLivre}
+                  placeholder="Inversor da esteira de saída"
+                  onChange={(e) => setNomeLivre(e.target.value)}
+                />
+              )}
+            </Campo>
+          )}
           <Campo rotulo="Quantidade" obrigatorio erro={falta(qtd > 0, 'Informe um número, como 1 ou 1,5.')}>
             {(id) => (
               <Entrada
@@ -390,6 +424,11 @@ function FormularioEnvio({ tecnicos, aoEnviar }: { tecnicos: Tecnico[]; aoEnviar
             )}
           </Campo>
         </div>
+        {!doEstoque && (
+          <Campo rotulo="Código ou nº de série" className="mt-4" dica="Opcional.">
+            {(id) => <Entrada id={id} value={codigoLivre} onChange={(e) => setCodigoLivre(e.target.value)} />}
+          </Campo>
+        )}
         <Campo rotulo="Observação" className="mt-4" dica="Opcional. Defeito ou oficina, por exemplo.">
           {(id) => <Entrada id={id} value={observacao} onChange={(e) => setObservacao(e.target.value)} />}
         </Campo>

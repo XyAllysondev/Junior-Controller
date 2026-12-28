@@ -7,6 +7,7 @@ import { Painel } from './pages/Painel';
 import { Requisicao } from './pages/Requisicao';
 import { Reparos } from './pages/Reparos';
 import { Ips } from './pages/Ips';
+import { Senhas } from './pages/Senhas';
 import { TaTurnos } from './pages/TaTurnos';
 import { RelatorioTurno } from './pages/RelatorioTurno';
 import { Cadastros } from './pages/Cadastros';
@@ -27,6 +28,7 @@ export default function App() {
               <Route path="/ta" element={<TaTurnos />} />
               <Route path="/relatorio" element={<RelatorioTurno />} />
               <Route path="/ips" element={<Ips />} />
+              <Route path="/senhas" element={<Senhas />} />
               <Route path="/cadastros" element={<Cadastros />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

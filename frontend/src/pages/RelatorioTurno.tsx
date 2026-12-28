@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Copy, Eraser, OctagonAlert, Plus, Send, SquarePen, Trash2 } from 'lucide-react';
+import { Copy, Eraser, FolderOpen, OctagonAlert, Plus, Save, Send, SquarePen, Trash2 } from 'lucide-react';
 
 import { FormularioParada } from '../components/FormularioParada';
 import { TituloPagina } from '../components/Layout';
@@ -28,11 +28,18 @@ import {
 } from '../lib/api';
 import { useAdmin } from '../lib/admin';
 import { somenteAtivos, useLookups } from '../lib/dados';
-import { agoraInput, paraInput } from '../lib/formato';
+import { agoraInput, dataHora, paraInput } from '../lib/formato';
 import { useApi } from '../lib/hooks';
 import { enviarWhatsApp } from '../lib/whatsapp';
 import {
+  buscarSalvo,
+  excluirSalvo,
   janela,
+  listarSalvos,
+  mesmoRelatorio,
+  salvarNoBanco,
+  temRascunho,
+  type RelatorioSalvo,
   lerRelatorio,
   linhasDoRelatorio,
   paradasDaLinha,
@@ -84,6 +91,76 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
   const [confirmandoLimpeza, setConfirmandoLimpeza] = useState(false);
 
   const turno = turnos.find((t) => t.id === onde.turnoId) ?? turnos[0];
+
+  /* Versão salva no banco desta data e turno. Sem rascunho neste
+     aparelho, ela é que aparece para continuar ou reenviar. */
+  const chaveTurno = `${onde.data}|${onde.turnoId}`;
+  const consultaSalvo = useApi(
+    async () => ({ chave: chaveTurno, item: await buscarSalvo(onde.data, onde.turnoId) }),
+    chaveTurno,
+  );
+  const salvo = consultaSalvo.dados?.chave === chaveTurno ? consultaSalvo.dados.item : null;
+  const salvos = useApi(() => listarSalvos(), 'relatorios-salvos');
+  const [salvando, setSalvando] = useState(false);
+  const [salvoParaExcluir, setSalvoParaExcluir] = useState<RelatorioSalvo | null>(null);
+
+  useEffect(() => {
+    if (salvo && !temRascunho(onde.data, onde.turnoId)) usarVersao(salvo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salvo]);
+
+  function usarVersao(r: Relatorio) {
+    mudar({ tecnicos: r.tecnicos, chamados: r.chamados, observacao: r.observacao });
+  }
+
+  async function salvarRelatorioNoBanco() {
+    if (!conferir()) return;
+    setSalvando(true);
+    try {
+      await salvarNoBanco({
+        data: onde.data,
+        turno_id: turno.id,
+        turno: umEspaco(turno.nome),
+        tecnicos: umEspaco(relatorio.tecnicos),
+        chamados: Object.fromEntries(
+          Object.entries(relatorio.chamados)
+            .map(([linha, itens]) => [linha, itens.map((t) => t.trim()).filter(Boolean)] as const)
+            .filter(([, itens]) => itens.length),
+        ),
+        observacao: relatorio.observacao.trim(),
+        texto,
+      });
+      avisar('Relatório salvo. Ele aparece em qualquer aparelho, na lista de relatórios salvos.');
+      consultaSalvo.recarregar();
+      salvos.recarregar();
+    } catch (e) {
+      avisar(e instanceof ErroApi ? e.message : 'Não foi possível salvar o relatório.', 'erro');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function excluirRelatorioSalvo() {
+    if (!salvoParaExcluir) return;
+    try {
+      await excluirSalvo(salvoParaExcluir.id);
+      avisar('Relatório salvo excluído.');
+      setSalvoParaExcluir(null);
+      consultaSalvo.recarregar();
+      salvos.recarregar();
+    } catch (e) {
+      avisar(e instanceof ErroApi ? e.message : 'Não foi possível excluir.', 'erro');
+    }
+  }
+
+  async function copiarTexto(t: string) {
+    try {
+      await navigator.clipboard.writeText(t);
+      avisar('Relatório copiado.');
+    } catch {
+      avisar('O navegador não deixou copiar.', 'erro');
+    }
+  }
   const { de, ate } = janela(turno, onde.data);
 
   const [formParada, setFormParada] = useState<{ linha?: string; registro?: Ocorrencia } | null>(null);
@@ -363,12 +440,22 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
             )}
           </Campo>
         </Cartao>
+
+        <CartaoSalvos
+          salvos={salvos}
+          aberto={chaveTurno}
+          podeExcluir={ehAdmin}
+          aoAbrir={(r) => abrir({ data: r.data, turnoId: r.turno_id })}
+          aoCopiar={(r) => void copiarTexto(r.texto)}
+          aoExcluir={setSalvoParaExcluir}
+          turnoExiste={(id) => turnos.some((t) => t.id === id)}
+        />
       </div>
 
       <Cartao
         className="xl:sticky xl:top-6 xl:col-span-2"
         titulo="Prévia da mensagem"
-        subtitulo="Os chamados ficam salvos neste aparelho enquanto você digita."
+        subtitulo="O rascunho fica neste aparelho enquanto você digita. Salve para guardar no sistema."
       >
         <pre className="max-h-[60vh] overflow-y-auto rounded-xl bg-slate-50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-slate-800 dark:bg-slate-950 dark:text-slate-100">
           {texto}
@@ -376,6 +463,14 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
         <div className="mt-4 flex flex-wrap gap-2">
           <Botao icone={<Send className="size-4" aria-hidden />} onClick={enviar}>
             Enviar no WhatsApp
+          </Botao>
+          <Botao
+            variante="secundario"
+            carregando={salvando}
+            icone={<Save className="size-4" aria-hidden />}
+            onClick={() => void salvarRelatorioNoBanco()}
+          >
+            Salvar relatório
           </Botao>
           <Botao
             variante="secundario"
@@ -392,6 +487,7 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
             Limpar
           </Botao>
         </div>
+        <SituacaoSalvo salvo={salvo} atual={relatorio} aoVoltar={() => salvo && usarVersao(salvo)} />
       </Cartao>
 
       <FormularioParada
@@ -428,6 +524,28 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
       </Modal>
 
       <Modal
+        aberto={salvoParaExcluir !== null}
+        aoFechar={() => setSalvoParaExcluir(null)}
+        titulo="Excluir relatório salvo"
+        largura="max-w-lg"
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={() => setSalvoParaExcluir(null)}>
+              Cancelar
+            </Botao>
+            <Botao variante="perigo" onClick={() => void excluirRelatorioSalvo()}>
+              Excluir
+            </Botao>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          O relatório de {salvoParaExcluir && dataCurta(salvoParaExcluir.data)} ({salvoParaExcluir?.turno}) some da
+          lista para todos. Excluir mesmo assim?
+        </p>
+      </Modal>
+
+      <Modal
         aberto={confirmandoLimpeza}
         aoFechar={() => setConfirmandoLimpeza(false)}
         titulo="Limpar relatório"
@@ -455,5 +573,127 @@ function Formulario({ turnos, tecnicos }: { turnos: Turno[]; tecnicos: Tecnico[]
         </p>
       </Modal>
     </div>
+  );
+}
+
+const dataCurta = (data: string) => data.split('-').reverse().join('/');
+
+function SituacaoSalvo({
+  salvo,
+  atual,
+  aoVoltar,
+}: {
+  salvo: RelatorioSalvo | null;
+  atual: Relatorio;
+  aoVoltar: () => void;
+}) {
+  const classe = 'mt-3 text-sm text-slate-500 dark:text-slate-400';
+  if (!salvo) return <p className={classe}>Este relatório ainda não foi salvo.</p>;
+  if (mesmoRelatorio(salvo, atual)) {
+    return <p className={classe}>Salvo em {dataHora(salvo.salvo_em)}.</p>;
+  }
+  return (
+    <p className={classe}>
+      Há mudanças depois do último salvamento ({dataHora(salvo.salvo_em)}).{' '}
+      <button
+        type="button"
+        onClick={aoVoltar}
+        className="cursor-pointer font-semibold text-marca-600 underline-offset-2 hover:underline dark:text-marca-400"
+      >
+        Voltar à versão salva
+      </button>
+    </p>
+  );
+}
+
+function CartaoSalvos({
+  salvos,
+  aberto,
+  podeExcluir,
+  aoAbrir,
+  aoCopiar,
+  aoExcluir,
+  turnoExiste,
+}: {
+  salvos: { dados: RelatorioSalvo[] | null; erro: string | null; recarregar: () => void };
+  aberto: string;
+  podeExcluir: boolean;
+  aoAbrir: (r: RelatorioSalvo) => void;
+  aoCopiar: (r: RelatorioSalvo) => void;
+  aoExcluir: (r: RelatorioSalvo) => void;
+  turnoExiste: (id: number) => boolean;
+}) {
+  return (
+    <Cartao titulo="Relatórios salvos" subtitulo="Os 30 mais recentes. Abra um para continuar ou reenviar." semPadding>
+      {salvos.erro ? (
+        <div className="p-5">
+          <Alerta titulo="Não foi possível carregar os relatórios salvos">
+            <p>{salvos.erro}</p>
+            <Botao variante="secundario" tamanho="pequeno" className="mt-3" onClick={salvos.recarregar}>
+              Tentar de novo
+            </Botao>
+          </Alerta>
+        </div>
+      ) : !salvos.dados ? (
+        <Carregando />
+      ) : salvos.dados.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-slate-500 dark:text-slate-400">
+          Nenhum relatório salvo ainda. Use “Salvar relatório” na prévia da mensagem.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {salvos.dados.map((r) => {
+            const esteAberto = `${r.data}|${r.turno_id}` === aberto;
+            return (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 px-5 py-3">
+                <div className="min-w-0 flex-1 basis-56 text-sm">
+                  <p className="font-bold text-slate-900 dark:text-slate-50">
+                    {dataCurta(r.data)} · {r.turno}
+                    {esteAberto && (
+                      <Etiqueta tom="marca" className="ml-2">
+                        Aberto
+                      </Etiqueta>
+                    )}
+                  </p>
+                  <p className="truncate text-slate-500 dark:text-slate-400">
+                    {r.tecnicos} · salvo em {dataHora(r.salvo_em)}
+                  </p>
+                </div>
+                {turnoExiste(r.turno_id) && !esteAberto && (
+                  <Botao
+                    variante="secundario"
+                    tamanho="pequeno"
+                    icone={<FolderOpen className="size-4" aria-hidden />}
+                    onClick={() => aoAbrir(r)}
+                  >
+                    Abrir
+                  </Botao>
+                )}
+                <Botao
+                  variante="fantasma"
+                  tamanho="pequeno"
+                  aria-label={`Copiar relatório de ${dataCurta(r.data)}, ${r.turno}`}
+                  title="Copiar texto"
+                  onClick={() => aoCopiar(r)}
+                >
+                  <Copy className="size-4" aria-hidden />
+                </Botao>
+                {podeExcluir && (
+                  <Botao
+                    variante="fantasma"
+                    tamanho="pequeno"
+                    aria-label={`Excluir relatório de ${dataCurta(r.data)}, ${r.turno}`}
+                    title="Excluir"
+                    onClick={() => aoExcluir(r)}
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </Botao>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Cartao>
   );
 }

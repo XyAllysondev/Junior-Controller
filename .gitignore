@@ -15,3 +15,7 @@ supabase/patch_precos_pecas.sql
 # IPs dos CLPs e IHMs: idem
 supabase/importar_ips.sql
 frontend/ips.local.json
+
+# Senhas das IHMs: nunca no repositorio
+supabase/importar_senhas.sql
+frontend/senhas.local.json
