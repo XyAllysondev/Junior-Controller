@@ -39,7 +39,7 @@ export function Ips() {
         descricao="Endereço do CLP e da IHM de cada máquina, e a versão de firmware da IHM."
         acoes={
           <Botao icone={<Plus className="size-4" aria-hidden />} onClick={() => setEditando('nova')}>
-            Nova máquina
+            Novo IP
           </Botao>
         }
       />
@@ -65,7 +65,7 @@ export function Ips() {
             descricao={
               todas.length
                 ? 'Tente outro termo ou limpe os filtros.'
-                : 'Use “Nova máquina” ou rode o arquivo supabase/importar_ips.sql no Supabase.'
+                : 'Use “Novo IP” ou rode o arquivo supabase/importar_ips.sql no Supabase.'
             }
           />
         ) : (
@@ -259,7 +259,7 @@ function FormularioIp({
     <Modal
       aberto
       aoFechar={aoFechar}
-      titulo={maquina ? `Trocar IP: ${maquina.area}` : 'Nova máquina'}
+      titulo={maquina ? `Trocar IP: ${maquina.area}` : 'Novo IP'}
       descricao={maquina ? `${nomeLinha(maquina.linha)} · ${maquina.setor}` : 'Cadastre o CLP e a IHM de uma máquina.'}
       largura="max-w-lg"
       rodape={
